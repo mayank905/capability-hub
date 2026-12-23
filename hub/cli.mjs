@@ -335,23 +335,58 @@ function runRecipe(state, recipeRef, opts = {}) {
   const trace = [];
 
   for (const step of recipe.steps) {
-    const providerId =
-      overrides[step.id] ||
-      profile?.providers_by_capability?.[step.capability] ||
-      step.provider;
+    let candidateProviders = [];
+    if (overrides[step.id]) {
+      candidateProviders = [overrides[step.id]];
+    } else {
+      const primary =
+        profile?.providers_by_capability?.[step.capability] ||
+        step.provider;
+      if (primary) candidateProviders.push(primary);
+      if (Array.isArray(step.fallback_providers)) {
+        for (const fb of step.fallback_providers) {
+          if (!candidateProviders.includes(fb)) {
+            candidateProviders.push(fb);
+          }
+        }
+      }
+    }
 
-    if (!providerId) {
+    if (candidateProviders.length === 0) {
       throw new Error(`Recipe ${recipe.id} step "${step.id}" has no provider resolved`);
     }
 
     const stepInput = resolveTemplate(step.in, context);
     const stepDir = path.join(runDir, step.id);
-    const res = runProvider(state, providerId, stepInput, { artifactDir: stepDir });
+
+    let res = null;
+    let chosenProvider = null;
+    const attempts = [];
+
+    for (const provId of candidateProviders) {
+      try {
+        res = runProvider(state, provId, stepInput, { artifactDir: stepDir });
+        chosenProvider = provId;
+        break;
+      } catch (err) {
+        attempts.push({ provider: provId, error: err.message });
+      }
+    }
+
+    if (!res) {
+      const detail = attempts.map((a) => `  * ${a.provider}: ${a.error}`).join("\n");
+      throw new Error(
+        `Recipe ${recipe.id} step "${step.id}" failed across all candidate providers (${candidateProviders.join(", ")}):\n${detail}`
+      );
+    }
+
     context.steps[step.id] = res.output;
     trace.push({
       step: step.id,
       capability: step.capability,
-      provider: providerId,
+      provider: chosenProvider,
+      fallback_used: chosenProvider !== candidateProviders[0],
+      attempts: attempts.length > 0 ? attempts : undefined,
       output_file: rel(res.outputFile),
     });
   }
