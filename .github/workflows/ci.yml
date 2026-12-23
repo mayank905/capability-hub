@@ -24,7 +24,7 @@ jobs:
 
       - name: Run Sample Recipe Smoke Test
         run: |
-          node hub/cli.mjs run-recipe recipe.sample_text_pipeline.v1
+          node tests/test_recipes_e2e.mjs
 
       - name: Run Fallback Retry Test
         run: |
