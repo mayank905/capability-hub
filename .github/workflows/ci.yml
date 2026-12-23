@@ -25,3 +25,7 @@ jobs:
       - name: Run Sample Recipe Smoke Test
         run: |
           node hub/cli.mjs run-recipe recipe.sample_text_pipeline.v1
+
+      - name: Run HTTP Server Smoke Test
+        run: |
+          node tests/test_server.mjs

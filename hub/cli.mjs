@@ -101,6 +101,7 @@ function loadHubState() {
 
 function buildCatalog(state) {
   return {
+    version: "1.0.0",
     generated_at: new Date().toISOString(),
     contracts: Object.values(state.contracts).map((c) => ({
       id: c.id,
@@ -391,9 +392,24 @@ function parseFlags(argv) {
 function startServer(state, port) {
   const server = http.createServer((req, res) => {
     const send = (code, body) => {
-      res.writeHead(code, { "content-type": "application/json" });
+      res.writeHead(code, {
+        "content-type": "application/json",
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type, authorization",
+      });
       res.end(JSON.stringify(body, null, 2));
     };
+
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type, authorization",
+      });
+      return res.end();
+    }
+
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
 
     if (req.method === "GET" && url.pathname === "/health") {
@@ -403,17 +419,27 @@ function startServer(state, port) {
       return send(200, buildCatalog(state));
     }
 
-    const readBody = () =>
+    const readBody = (maxBytes = 10 * 1024 * 1024) =>
       new Promise((resolve, reject) => {
         let data = "";
-        req.on("data", (chunk) => (data += chunk));
+        let bytes = 0;
+        req.on("data", (chunk) => {
+          bytes += chunk.length;
+          if (bytes > maxBytes) {
+            reject(new Error(`Payload too large (exceeds ${maxBytes} bytes)`));
+            req.destroy();
+            return;
+          }
+          data += chunk;
+        });
         req.on("end", () => {
           try {
             resolve(data ? JSON.parse(data) : {});
           } catch (err) {
-            reject(err);
+            reject(new Error(`Invalid JSON body: ${err.message}`));
           }
         });
+        req.on("error", (err) => reject(err));
       });
 
     const provMatch = url.pathname.match(/^\/providers\/([^/]+)\/run$/);
