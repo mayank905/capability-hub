@@ -18,6 +18,8 @@ build/
 # Heavy runtime artifacts & caches (never commit videos, audio renders, or weights)
 artifacts/*
 !artifacts/.gitkeep
+!artifacts/sample/
+!artifacts/sample/**
 models/
 cache/
 *.mp4
