@@ -38,6 +38,10 @@ jobs:
         run: |
           node tests/test_schema_guard.mjs
 
+      - name: Run Captions Whisper Test
+        run: |
+          node tests/test_captions_whisper.mjs
+
       - name: Run HTTP Server Smoke Test
         run: |
           node tests/test_server.mjs
