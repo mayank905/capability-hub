@@ -1,5 +1,6 @@
 {
-  "generated_at": "2026-12-23T09:44:54.748Z",
+  "version": "1.0.0",
+  "generated_at": "2026-12-23T11:06:02.709Z",
   "contracts": [
     {
       "id": "text.transform@v1",

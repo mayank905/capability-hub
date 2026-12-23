@@ -133,6 +133,67 @@ function buildCatalog(state) {
   };
 }
 
+function validateSchema(schema, data, pointer = "") {
+  const errors = [];
+  if (!schema || typeof schema !== "object") return errors;
+
+  if (schema.const !== undefined && data !== schema.const) {
+    errors.push(`${pointer || "/"}: must be constant ${JSON.stringify(schema.const)}`);
+  }
+
+  if (schema.enum && !schema.enum.includes(data)) {
+    errors.push(`${pointer || "/"}: must be one of [${schema.enum.map((v) => JSON.stringify(v)).join(", ")}]`);
+  }
+
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actualType =
+      data === null
+        ? "null"
+        : Array.isArray(data)
+        ? "array"
+        : typeof data === "number"
+        ? Number.isInteger(data)
+          ? "integer"
+          : "number"
+        : typeof data;
+
+    const matches = types.some((t) => {
+      if (t === "number" && actualType === "integer") return true;
+      return t === actualType;
+    });
+
+    if (!matches) {
+      errors.push(`${pointer || "/"}: expected type ${types.join("|")}, got ${actualType}`);
+      return errors;
+    }
+  }
+
+  if (schema.required && typeof data === "object" && data !== null && !Array.isArray(data)) {
+    for (const req of schema.required) {
+      if (data[req] === undefined) {
+        errors.push(`${pointer || "/"}: missing required property "${req}"`);
+      }
+    }
+  }
+
+  if (schema.properties && typeof data === "object" && data !== null && !Array.isArray(data)) {
+    for (const [prop, propSchema] of Object.entries(schema.properties)) {
+      if (data[prop] !== undefined) {
+        errors.push(...validateSchema(propSchema, data[prop], `${pointer}/${prop}`));
+      }
+    }
+  }
+
+  if (schema.items && Array.isArray(data)) {
+    for (let i = 0; i < data.length; i++) {
+      errors.push(...validateSchema(schema.items, data[i], `${pointer}[${i}]`));
+    }
+  }
+
+  return errors;
+}
+
 function validateHub(state) {
   const errors = [];
   const warnings = [];
@@ -182,6 +243,19 @@ function validateHub(state) {
       const smokePath = path.join(p.dir, m.smoke_test.input);
       if (!fs.existsSync(smokePath)) {
         errors.push(`[provider:${p.id}] smoke_test.input not found: ${m.smoke_test.input}`);
+      } else {
+        const contract = state.contracts[m.implements];
+        if (contract?.schema?.properties?.input) {
+          try {
+            const smokeData = readJson(smokePath);
+            const schemaErrors = validateSchema(contract.schema.properties.input, smokeData, "smoke_test.input");
+            for (const se of schemaErrors) {
+              errors.push(`[provider:${p.id}] smoke_test.input violates contract "${m.implements}": ${se}`);
+            }
+          } catch (e) {
+            errors.push(`[provider:${p.id}] failed reading smoke_test.input: ${e.message}`);
+          }
+        }
       }
     }
   }
@@ -261,6 +335,18 @@ function runProvider(state, providerId, inputPayload, opts = {}) {
   if (!prov) {
     throw new Error(`Unknown provider: ${providerId}`);
   }
+
+  const contract = state.contracts[prov.manifest.implements];
+  if (contract?.schema?.properties?.input) {
+    const inputErrors = validateSchema(contract.schema.properties.input, inputPayload, "input");
+    if (inputErrors.length > 0) {
+      throw new Error(
+        `Provider ${providerId} input failed contract "${prov.manifest.implements}" validation:\n` +
+          inputErrors.map((e) => `  * ${e}`).join("\n")
+      );
+    }
+  }
+
   const runDir =
     opts.artifactDir || path.join(DIRS.artifacts, `provider-${providerId}-${Date.now()}`);
   fs.mkdirSync(runDir, { recursive: true });
@@ -297,7 +383,19 @@ function runProvider(state, providerId, inputPayload, opts = {}) {
   if (!fs.existsSync(outputFile)) {
     throw new Error(`Provider ${providerId} succeeded but did not write output file: ${outputFile}`);
   }
-  return { output: readJson(outputFile), inputFile, outputFile, artifactDir: runDir };
+
+  const output = readJson(outputFile);
+  if (contract?.schema?.properties?.output) {
+    const outputErrors = validateSchema(contract.schema.properties.output, output, "output");
+    if (outputErrors.length > 0) {
+      throw new Error(
+        `Provider ${providerId} output failed contract "${prov.manifest.implements}" validation:\n` +
+          outputErrors.map((e) => `  * ${e}`).join("\n")
+      );
+    }
+  }
+
+  return { output, inputFile, outputFile, artifactDir: runDir };
 }
 
 function resolveRecipe(state, ref) {
