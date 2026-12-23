@@ -1,0 +1,11 @@
+# Cross-OS tool version pinning (Windows / macOS / Linux)
+# Install mise (https://mise.jdx.dev) and run `mise install` to align base tooling.
+# Each provider still keeps its OWN isolated lockfile (uv.lock / pnpm-lock.yaml).
+
+[tools]
+node = "22"
+python = "3.12"
+uv = "latest"
+pnpm = "latest"
+# Uncomment when working with local media providers:
+# ffmpeg = "latest"

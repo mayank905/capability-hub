@@ -1,0 +1,37 @@
+# Environments & dependencies (isolated per provider!)
+.venv/
+**/.venv/
+node_modules/
+**/node_modules/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+build/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Heavy runtime artifacts & caches (never commit videos, audio renders, or weights)
+artifacts/*
+!artifacts/.gitkeep
+models/
+cache/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.flac
+*.ckpt
+*.safetensors
+*.onnx
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

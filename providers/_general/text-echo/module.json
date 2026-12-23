@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../hub/contracts_meta/module.schema.json",
+  "id": "text.echo",
+  "domain": "_general",
+  "implements": "text.transform@v1",
+  "description": "Zero-dependency local text transformer used to verify hub wiring and smoke-test any new recipe.",
+  "status": "active",
+  "version": "1.0.0",
+  "tags": ["general", "smoke-test", "zero-deps"],
+  "execution_targets": ["local-cpu"],
+  "supported_os": ["windows", "macos", "linux"],
+  "runtime": {
+    "type": "node",
+    "env_manager": "none",
+    "version": ">=20",
+    "system_deps": []
+  },
+  "stack": {
+    "provider": "local-builtin",
+    "model_or_engine": "node-stdlib",
+    "auth_env": [],
+    "cost_profile": "free-local",
+    "latency_class": "instant"
+  },
+  "swap_notes": {
+    "alternatives": [],
+    "known_limits": ["Reference module only — replace with an LLM or parser adapter for real tasks."]
+  },
+  "entrypoint": {
+    "cli": [
+      "node",
+      "index.mjs",
+      "--input",
+      "{input}",
+      "--output",
+      "{output}",
+      "--artifact-dir",
+      "{artifact_dir}"
+    ],
+    "mcp_tool": "text_echo"
+  },
+  "smoke_test": {
+    "input": "smoke_test/input.json"
+  }
+}

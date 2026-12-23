@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capability-hub.local/contracts/media/captions.align.v1.json",
+  "x-capability-id": "captions.align@v1",
+  "title": "Captions Word-Level Align v1",
+  "description": "Generates word-level timestamp JSON from an audio file for documentaries, Reels, and Shorts.",
+  "type": "object",
+  "properties": {
+    "input": {
+      "type": "object",
+      "required": ["audio_path"],
+      "properties": {
+        "audio_path": { "type": "string" },
+        "language": { "type": "string" },
+        "script_hint": { "type": "string" }
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": ["words_path", "segment_count", "provider_meta"],
+      "properties": {
+        "words_path": { "type": "string", "description": "JSON list of {word, start_sec, end_sec}" },
+        "srt_path": { "type": "string" },
+        "segment_count": { "type": "integer" },
+        "provider_meta": { "type": "object" }
+      }
+    }
+  }
+}

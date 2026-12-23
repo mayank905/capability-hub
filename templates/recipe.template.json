@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../hub/contracts_meta/recipe.schema.json",
+  "id": "recipe.my_workflow.v1",
+  "domain": "_general",
+  "description": "Thin declarative DAG connecting capabilities. Swap stacks via profile or --override.",
+  "preset": "presets/media/reel-9x16-fastcut.json",
+  "profile": "presets/profiles/cloud-first.json",
+  "inputs": {
+    "example_input": "replace me"
+  },
+  "steps": [
+    {
+      "id": "step_one",
+      "capability": "text.transform@v1",
+      "provider": "text.echo",
+      "fallback_providers": [],
+      "in": {
+        "text": "{{inputs.example_input}}",
+        "mode": "uppercase"
+      }
+    }
+  ],
+  "outputs": {
+    "result": "{{steps.step_one.text}}"
+  }
+}

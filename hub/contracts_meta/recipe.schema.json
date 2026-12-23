@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capability-hub.local/meta/recipe.schema.json",
+  "title": "Capability Hub Recipe (Pipeline DAG)",
+  "description": "A thin declarative graph wiring capabilities, providers, and presets together.",
+  "type": "object",
+  "required": ["id", "domain", "steps"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string" },
+    "domain": { "type": "string" },
+    "description": { "type": "string" },
+    "preset": { "type": "string" },
+    "profile": { "type": "string" },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "capability", "in"],
+        "properties": {
+          "id": { "type": "string" },
+          "capability": { "type": "string" },
+          "provider": {
+            "type": "string",
+            "description": "Default provider id. Can be overridden by profile or CLI --override."
+          },
+          "fallback_providers": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "in": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

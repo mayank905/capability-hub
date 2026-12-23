@@ -1,0 +1,7 @@
+[project]
+name = "provider-tts-open-local"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  # Pin your chosen open-weights TTS engine here in its OWN isolated venv.
+]

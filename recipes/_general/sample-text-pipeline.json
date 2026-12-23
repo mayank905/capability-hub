@@ -1,0 +1,34 @@
+{
+  "$schema": "../../hub/contracts_meta/recipe.schema.json",
+  "id": "recipe.sample_text_pipeline.v1",
+  "domain": "_general",
+  "description": "Runnable zero-dependency example proving multi-step DAG execution and artifact passing.",
+  "inputs": {
+    "raw_text": "  modular skills compound forever  "
+  },
+  "steps": [
+    {
+      "id": "clean",
+      "capability": "text.transform@v1",
+      "provider": "text.echo",
+      "in": {
+        "text": "{{inputs.raw_text}}",
+        "mode": "trim"
+      }
+    },
+    {
+      "id": "shout",
+      "capability": "text.transform@v1",
+      "provider": "text.echo",
+      "in": {
+        "text": "{{steps.clean.text}}",
+        "mode": "uppercase"
+      }
+    }
+  ],
+  "outputs": {
+    "cleaned": "{{steps.clean.text}}",
+    "final_text": "{{steps.shout.text}}",
+    "final_file": "{{steps.shout.text_path}}"
+  }
+}

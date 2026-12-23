@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capability-hub.local/meta/module.schema.json",
+  "title": "Capability Hub Provider Module Manifest",
+  "description": "Machine-readable metadata for a swappable provider implementing a capability contract.",
+  "type": "object",
+  "required": [
+    "id",
+    "domain",
+    "implements",
+    "status",
+    "execution_targets",
+    "runtime",
+    "stack",
+    "entrypoint"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+      "description": "Unique provider identifier, e.g. tts.gemini or text.echo"
+    },
+    "domain": {
+      "type": "string",
+      "description": "Logical domain folder, e.g. _general, media, data, docs"
+    },
+    "implements": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+@v[0-9]+$",
+      "description": "Versioned capability contract id this provider satisfies, e.g. tts.synthesize@v1"
+    },
+    "description": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["active", "experimental", "deprecated"]
+    },
+    "version": { "type": "string" },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "execution_targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": ["cloud-api", "local-cpu", "local-gpu-cuda", "local-gpu-mps", "container"]
+      }
+    },
+    "supported_os": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["windows", "macos", "linux"]
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["type", "env_manager"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["python", "node", "binary", "container"]
+        },
+        "env_manager": {
+          "type": "string",
+          "enum": ["uv", "pnpm", "npm", "docker", "system", "none"]
+        },
+        "version": { "type": "string" },
+        "lockfile": { "type": "string" },
+        "system_deps": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "required": ["provider", "cost_profile", "latency_class"],
+      "properties": {
+        "provider": { "type": "string" },
+        "model_or_engine": { "type": "string" },
+        "auth_env": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cost_profile": {
+          "type": "string",
+          "enum": ["free-local", "metered-api", "fixed-subscription", "hybrid"]
+        },
+        "latency_class": {
+          "type": "string",
+          "enum": ["instant", "fast", "medium", "slow-batch"]
+        }
+      }
+    },
+    "swap_notes": {
+      "type": "object",
+      "properties": {
+        "alternatives": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "known_limits": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "entrypoint": {
+      "type": "object",
+      "required": ["cli"],
+      "properties": {
+        "cli": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Command argv template executed with cwd = provider folder. Supports {input}, {output}, {artifact_dir}."
+        },
+        "mcp_tool": { "type": "string" },
+        "http_path": { "type": "string" }
+      }
+    },
+    "smoke_test": {
+      "type": "object",
+      "properties": {
+        "input": { "type": "string" },
+        "command": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

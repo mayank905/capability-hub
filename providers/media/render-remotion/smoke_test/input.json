@@ -1,0 +1,7 @@
+{
+  "audio_path": "artifacts/sample/voiceover.wav",
+  "words_path": "artifacts/sample/words.json",
+  "aspect_ratio": "9:16",
+  "template_id": "reel-fastcut-v1",
+  "fps": 30
+}
