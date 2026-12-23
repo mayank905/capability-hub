@@ -11,7 +11,10 @@ description: Cloud TTS via Gemini API implementing tts.synthesize@v1. Use for ex
 
 ## Environment & secrets
 - Requires `GEMINI_API_KEY` in environment (never committed).
-- Normalize returned audio to 48kHz mono WAV (`ffmpeg -ar 48000 -ac 1`).
+- Supports offline / test verification via `MOCK_TTS=1` or `GEMINI_API_KEY=mock_*`.
+- Normalizes returned audio automatically to 48kHz mono PCM WAV (`ffmpeg -ar 48000 -ac 1 -c:a pcm_s16le`).
 
 ## Craft & tuning notes
-- Save voice prompts, pacing guidance, and chunking boundaries here as you discover what works best.
+- Model: `gemini-3.8-flash-tts` on Google Gemini Interactions API / REST endpoint (`v1beta`).
+- Script Chunking: Text is automatically chunked at ~600 characters along paragraph and sentence boundaries, synthesized into discrete audio segments, and seamlessly stitched via `ffmpeg` concat demuxer before 48kHz normalization.
+- Voice Prompts: Use `voice_id` for speaker identity and `voice_style` for emotional / pacing direction (e.g. `"calm documentary narrator"`, `"energetic fast-paced hook"`). In Gemini 3.8 TTS, these map cleanly to `speech_metadata` annotations.

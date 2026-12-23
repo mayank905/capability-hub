@@ -18,7 +18,7 @@
   },
   "stack": {
     "provider": "google-gemini",
-    "model_or_engine": "set-current-gemini-tts-model-id",
+    "model_or_engine": "gemini-3.8-flash-tts",
     "auth_env": ["GEMINI_API_KEY"],
     "cost_profile": "metered-api",
     "latency_class": "medium"

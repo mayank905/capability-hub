@@ -3,6 +3,5 @@ name = "provider-tts-gemini"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-  # Add exact SDK when wiring live calls, e.g.:
-  # "google-genai>=1.0.0",
+  # "google-genai>=3.8.0",
 ]

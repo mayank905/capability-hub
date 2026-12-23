@@ -30,6 +30,10 @@ jobs:
         run: |
           node tests/test_fallback.mjs
 
+      - name: Run TTS Gemini Provider Test
+        run: |
+          node tests/test_tts_gemini.mjs
+
       - name: Run HTTP Server Smoke Test
         run: |
           node tests/test_server.mjs
