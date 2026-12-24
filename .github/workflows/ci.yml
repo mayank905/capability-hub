@@ -53,3 +53,7 @@ jobs:
       - name: Run HTTP Server Smoke Test
         run: |
           node tests/test_server.mjs
+
+      - name: Run MCP Server Stdio Test
+        run: |
+          node tests/test_mcp_adapter.mjs
