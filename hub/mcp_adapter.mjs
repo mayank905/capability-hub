@@ -394,11 +394,18 @@ function processMessage(message) {
 }
 
 function startServer() {
-  logDebug("Starting Capability Hub MCP stdio server...");
+  if (process.stdin.isTTY) {
+    console.error("Capability Hub MCP Server started in interactive terminal (TTY mode).");
+    console.error("This server communicates via JSON-RPC 2.0 over stdin/stdout for AI agents (Antigravity, Claude, Cursor).");
+    console.error("To test it automatically, run: node tests/test_mcp_adapter.mjs\n");
+  } else {
+    logDebug("Starting Capability Hub MCP stdio server...");
+  }
 
   const rl = readline.createInterface({
     input: process.stdin,
-    terminal: false
+    terminal: false,
+    crlfDelay: Infinity
   });
 
   rl.on("line", (line) => {

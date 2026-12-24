@@ -1,8 +1,15 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
+const CLI_PATH = path.join(ROOT_DIR, "hub", "cli.mjs");
 
 const port = 4399;
-const server = spawn("node", ["hub/cli.mjs", "serve", "--port", String(port)], {
+const server = spawn(process.execPath, [CLI_PATH, "serve", "--port", String(port)], {
+  cwd: ROOT_DIR,
   stdio: ["ignore", "pipe", "pipe"],
 });
 
