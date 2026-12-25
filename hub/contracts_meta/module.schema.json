@@ -128,6 +128,69 @@
         "input": { "type": "string" },
         "command": { "type": "array", "items": { "type": "string" } }
       }
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["local", "external-path", "git"]
+        },
+        "location": {
+          "type": "string",
+          "description": "Directory path on host or Git repository URL"
+        },
+        "ref": {
+          "type": "string",
+          "description": "Git branch, tag, or commit hash (when source.type is 'git')"
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": ["install"],
+      "properties": {
+        "install": {
+          "type": "object",
+          "required": ["command", "guide"],
+          "properties": {
+            "command": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string" },
+              "description": "Command to install dependencies or initialize environment"
+            },
+            "estimated_duration": {
+              "type": "string",
+              "description": "Human-readable time estimate, e.g. '~1 min' or 'instant'"
+            },
+            "guide": {
+              "type": "string",
+              "description": "Reference to documentation with setup instructions, e.g. 'SKILL.md#installation'"
+            }
+          }
+        },
+        "readiness": {
+          "type": "object",
+          "required": ["check_type"],
+          "properties": {
+            "check_type": {
+              "type": "string",
+              "enum": ["files_exist", "command"]
+            },
+            "files": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "File paths relative to provider root whose existence indicates readiness"
+            },
+            "command": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Command that exits with code 0 if provider is ready"
+            }
+          }
+        }
+      }
     }
   }
 }

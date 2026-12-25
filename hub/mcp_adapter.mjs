@@ -61,7 +61,7 @@ function getCatalog() {
 const TOOLS = [
   {
     name: "hub_list_catalog",
-    description: "Lists registered capabilities, contracts, providers, recipes, and presets in capability-hub. Filterable by domain (e.g. 'media', '_general') or entity kind.",
+    description: "Lists registered capabilities, contracts, providers (with live install_status: ready vs needs_install), recipes, and presets in capability-hub. Filterable by domain (e.g. 'media', '_general') or entity kind.",
     inputSchema: {
       type: "object",
       properties: {
@@ -93,7 +93,7 @@ const TOOLS = [
   },
   {
     name: "hub_run_provider",
-    description: "Executes a capability provider by ID with an input JSON payload. Enforces JSON schema validation against the capability contract.",
+    description: "Executes a capability provider by ID with an input JSON payload. Enforces JSON schema validation against the capability contract and automatically runs Just-In-Time (JIT) installation if the provider is not yet ready.",
     inputSchema: {
       type: "object",
       required: ["provider_id", "input"],

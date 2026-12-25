@@ -14,6 +14,12 @@ description: Short trigger description for AI agents — what capability this im
 - **Env vars:** `EXAMPLE_API_KEY` (never commit secrets)
 - **OS caveats:** Note any Windows/macOS/Linux differences or system deps (e.g. `ffmpeg`).
 
+## Installation & Environment Setup
+Run `uv sync` to install dependencies into an isolated virtual environment.
+```bash
+uv sync
+```
+
 ## Craft & tuning notes (save what you learned!)
 - Key parameters that actually change quality: ...
 - Golden settings for common scenarios: ...

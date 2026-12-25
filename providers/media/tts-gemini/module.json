@@ -47,5 +47,20 @@
   },
   "smoke_test": {
     "input": "smoke_test/input.json"
+  },
+  "source": {
+    "type": "local",
+    "location": "providers/media/tts-gemini"
+  },
+  "lifecycle": {
+    "install": {
+      "command": ["uv", "sync"],
+      "estimated_duration": "~20s",
+      "guide": "SKILL.md#installation--environment-setup"
+    },
+    "readiness": {
+      "check_type": "files_exist",
+      "files": ["run.py", "uv.lock"]
+    }
   }
 }

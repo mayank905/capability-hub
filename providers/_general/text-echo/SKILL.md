@@ -13,3 +13,7 @@ description: Built-in zero-dependency text transform provider for testing recipe
 ```bash
 node hub/cli.mjs run-provider text.echo --input providers/_general/text-echo/smoke_test/input.json
 ```
+
+## Installation & Environment Setup
+Zero external dependencies required. Runs natively on any system with Node.js 20+.
+Verification command: `node --version`.

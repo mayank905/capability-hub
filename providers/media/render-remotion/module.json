@@ -45,5 +45,20 @@
   },
   "smoke_test": {
     "input": "smoke_test/input.json"
+  },
+  "source": {
+    "type": "local",
+    "location": "providers/media/render-remotion"
+  },
+  "lifecycle": {
+    "install": {
+      "command": ["pnpm", "install"],
+      "estimated_duration": "~30s",
+      "guide": "SKILL.md#installation--environment-setup"
+    },
+    "readiness": {
+      "check_type": "files_exist",
+      "files": ["index.mjs", "pnpm-lock.yaml"]
+    }
   }
 }

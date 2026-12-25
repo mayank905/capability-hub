@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generated_at": "2026-12-23T11:14:57.357Z",
+  "generated_at": "2026-12-25T15:22:13.838Z",
   "contracts": [
     {
       "id": "text.transform@v1",
@@ -35,7 +35,12 @@
       "cost_profile": "free-local",
       "latency_class": "instant",
       "path": "providers/_general/text-echo",
-      "has_skill": true
+      "has_skill": true,
+      "source_type": "local",
+      "install_status": {
+        "state": "ready",
+        "is_ready": true
+      }
     },
     {
       "id": "captions.whisper_local",
@@ -50,7 +55,12 @@
       "cost_profile": "free-local",
       "latency_class": "medium",
       "path": "providers/media/captions-whisper-local",
-      "has_skill": true
+      "has_skill": true,
+      "source_type": "local",
+      "install_status": {
+        "state": "ready",
+        "is_ready": true
+      }
     },
     {
       "id": "render.remotion",
@@ -64,7 +74,12 @@
       "cost_profile": "free-local",
       "latency_class": "slow-batch",
       "path": "providers/media/render-remotion",
-      "has_skill": true
+      "has_skill": true,
+      "source_type": "local",
+      "install_status": {
+        "state": "ready",
+        "is_ready": true
+      }
     },
     {
       "id": "tts.gemini",
@@ -77,7 +92,12 @@
       "cost_profile": "metered-api",
       "latency_class": "medium",
       "path": "providers/media/tts-gemini",
-      "has_skill": true
+      "has_skill": true,
+      "source_type": "local",
+      "install_status": {
+        "state": "ready",
+        "is_ready": true
+      }
     },
     {
       "id": "tts.open_local",
@@ -93,7 +113,12 @@
       "cost_profile": "free-local",
       "latency_class": "medium",
       "path": "providers/media/tts-open-local",
-      "has_skill": true
+      "has_skill": true,
+      "source_type": "local",
+      "install_status": {
+        "state": "ready",
+        "is_ready": true
+      }
     }
   ],
   "recipes": [

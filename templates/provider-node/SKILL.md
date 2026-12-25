@@ -14,6 +14,12 @@ description: Short trigger description for AI agents — what capability this im
 - **Install:** `pnpm install` inside this folder only (keep isolated from other providers).
 - **OS caveats:** ...
 
+## Installation & Environment Setup
+Run `pnpm install` inside this folder only to install dependencies.
+```bash
+pnpm install
+```
+
 ## Craft & tuning notes
 - Key parameters & defaults: ...
 - Golden examples: ...

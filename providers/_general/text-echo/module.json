@@ -41,5 +41,20 @@
   },
   "smoke_test": {
     "input": "smoke_test/input.json"
+  },
+  "source": {
+    "type": "local",
+    "location": "."
+  },
+  "lifecycle": {
+    "install": {
+      "command": ["node", "--version"],
+      "estimated_duration": "instant",
+      "guide": "SKILL.md#installation--environment-setup"
+    },
+    "readiness": {
+      "check_type": "files_exist",
+      "files": ["index.mjs"]
+    }
   }
 }
