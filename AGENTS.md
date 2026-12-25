@@ -11,3 +11,5 @@ When asked to build a new workflow, add a service, or swap a tech stack inside t
 4. **Adding a new module:** Always start from `templates/provider-python/` or `templates/provider-node/` and keep dependencies isolated per provider folder (`uv.lock` / `pnpm-lock.yaml`).
 5. **Verify changes:** Run `node hub/cli.mjs validate` and `node hub/cli.mjs catalog` after adding or editing any contract, provider, preset, or recipe.
 6. **Never commit secrets or large artifacts:** Secrets live in env vars listed in `module.json -> stack.auth_env`; outputs go into `artifacts/` (git-ignored).
+7. **Authoring & Onboarding:** Refer to the `.agents/skills/capability-authoring/SKILL.md` skill whenever onboarding external capabilities (by local path or git URL), scaffolding new providers, or editing existing capabilities.
+
