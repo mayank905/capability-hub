@@ -80,6 +80,25 @@
   - `recipe.instagram_reel.v1`
   - `recipe.youtube_documentary.v1`
 
+### MCP Integration & Dynamic Lifecycle Infrastructure
+- [x] **Native MCP Stdio Adapter (`hub/mcp_adapter.mjs`):**
+  - Standard JSON-RPC 2.0 stdio server supporting `initialize`, `notifications/initialized`, `ping`, `tools/list`, and `tools/call`.
+  - Zero external dependencies; Windows CRLF (`crlfDelay: Infinity`) and interactive TTY detection.
+  - Exposes 4 tools: `hub_list_catalog`, `hub_read_skill`, `hub_run_provider`, and `hub_run_recipe`.
+  - Automated integration test suite `tests/test_mcp_adapter.mjs`.
+- [x] **Decoupled Code Sources (`source` in `module.json` & `--add-path`):**
+  - Providers can live in `providers/`, external directories on disk (`source.type: "external-path"`), or Git repositories (`source.type: "git"`).
+  - Multi-path discovery via CLI `--add-path <dir>` (repeatable flag) and `HUB_ADD_PATHS` environment variable.
+- [x] **Readiness Probes (`lifecycle.readiness`):**
+  - Fast declarative checks (`check_type: "files_exist"`) and active commands (`check_type: "command"`).
+  - Reports status upfront in `catalog.json`, HTTP server (`GET /providers/:id/status`), CLI, and MCP `hub_list_catalog` (`state`: "ready" | "needs_install" | "needs_clone" | "broken").
+- [x] **Strict Registration Gate:**
+  - Automated gate rejecting any provider from registration unless `lifecycle.install.command` and `lifecycle.install.guide` are present and point to an existing documentation file and section.
+- [x] **Just-In-Time (JIT) Auto-Installation:**
+  - Seamlessly detects unready providers upon invocation in `hub/cli.mjs` (`run-provider`) and MCP `hub_run_provider`, executes `lifecycle.install.command`, verifies readiness, and completes task execution without human intervention.
+- [x] **Automated Lifecycle Test Suite (`tests/test_dynamic_lifecycle.mjs`):**
+  - Verifies registration gate rejection, external path discovery, upfront catalog status, and end-to-end JIT auto-installation.
+
 ---
 
 ## 3. Verified Commands
