@@ -16,6 +16,11 @@ import http from "node:http";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { loadRegistry } from "./engine/loader.mjs";
+import { runTool } from "./engine/runner.mjs";
+import { installTool } from "./engine/installer.mjs";
+import { testToolE2E } from "./engine/tester.mjs";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 
@@ -55,6 +60,124 @@ function walkFiles(dir, matcher, results = []) {
     }
   }
   return results.sort();
+}
+
+function parseSimpleYaml(yamlText) {
+  const rawLines = yamlText.split("\n");
+  const lines = [];
+  for (const l of rawLines) {
+    const trimmed = l.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = l.search(/\S/);
+    lines.push({ indent, text: trimmed });
+  }
+
+  function parseVal(v) {
+    v = v.trim();
+    if (v === "true") return true;
+    if (v === "false") return false;
+    if (v === "null" || v === "~") return null;
+    if (/^-?\d+$/.test(v)) return parseInt(v, 10);
+    if (/^-?\d+\.\d+$/.test(v)) return parseFloat(v);
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      return v.slice(1, -1);
+    }
+    if (v.startsWith("[") && v.endsWith("]")) {
+      const inner = v.slice(1, -1).trim();
+      if (!inner) return [];
+      return inner.split(",").map((s) => parseVal(s.trim()));
+    }
+    return v;
+  }
+
+  const root = {};
+  let currentKey = null;
+  let currentList = null;
+  let currentListItem = null;
+  let listIndent = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const { indent, text } = lines[i];
+
+    if (indent === 0) {
+      currentList = null;
+      currentListItem = null;
+      listIndent = -1;
+      const colonIdx = text.indexOf(":");
+      if (colonIdx !== -1) {
+        const k = text.slice(0, colonIdx).trim();
+        const v = text.slice(colonIdx + 1).trim();
+        if (v === "") {
+          currentKey = k;
+          root[k] = {};
+        } else {
+          currentKey = null;
+          root[k] = parseVal(v);
+        }
+      }
+      continue;
+    }
+
+    if (currentKey) {
+      if (text.startsWith("- ")) {
+        if (!Array.isArray(root[currentKey])) {
+          root[currentKey] = [];
+        }
+        currentList = root[currentKey];
+        listIndent = indent;
+        const itemBody = text.slice(2).trim();
+        const colonIdx = itemBody.indexOf(":");
+        if (colonIdx !== -1) {
+          const k = itemBody.slice(0, colonIdx).trim();
+          const v = itemBody.slice(colonIdx + 1).trim();
+          currentListItem = { [k]: parseVal(v) };
+          currentList.push(currentListItem);
+        } else {
+          currentListItem = null;
+          currentList.push(parseVal(itemBody));
+        }
+        continue;
+      }
+
+      if (currentListItem && indent > listIndent) {
+        const colonIdx = text.indexOf(":");
+        if (colonIdx !== -1) {
+          const k = text.slice(0, colonIdx).trim();
+          const v = text.slice(colonIdx + 1).trim();
+          currentListItem[k] = parseVal(v);
+          continue;
+        }
+      }
+
+      const colonIdx = text.indexOf(":");
+      if (colonIdx !== -1) {
+        if (!root[currentKey] || typeof root[currentKey] !== "object" || Array.isArray(root[currentKey])) {
+          root[currentKey] = {};
+        }
+        const k = text.slice(0, colonIdx).trim();
+        const v = text.slice(colonIdx + 1).trim();
+        root[currentKey][k] = parseVal(v);
+        continue;
+      }
+    }
+  }
+
+  return root;
+}
+
+function parseMarkdownRecipe(rawText) {
+  const normalized = rawText.replace(/\r\n/g, "\n");
+  if (!normalized.startsWith("---\n")) {
+    return { frontmatter: {}, instructions: rawText };
+  }
+  const endIdx = normalized.indexOf("\n---\n", 4);
+  if (endIdx === -1) {
+    return { frontmatter: {}, instructions: rawText };
+  }
+  const yamlText = normalized.slice(4, endIdx);
+  const instructions = normalized.slice(endIdx + 5).trim();
+  const frontmatter = parseSimpleYaml(yamlText);
+  return { frontmatter, instructions };
 }
 
 function resolveCodeDir(prov) {
@@ -249,10 +372,44 @@ function loadHubState(options = {}) {
   }
 
   const recipes = {};
-  for (const file of walkFiles(DIRS.recipes, (name) => name.endsWith(".json"))) {
-    const doc = readJson(file);
-    if (doc.id) {
-      recipes[doc.id] = { id: doc.id, path: rel(file), absPath: file, recipe: doc };
+  const registerRecipeFile = (file) => {
+    try {
+      if (file.endsWith(".json")) {
+        const doc = readJson(file);
+        if (doc.id) {
+          doc.type = doc.type || (Array.isArray(doc.steps) ? "dag" : "agent-driven");
+          recipes[doc.id] = { id: doc.id, type: doc.type, path: rel(file), absPath: file, recipe: doc };
+        }
+      } else if (file.endsWith(".md")) {
+        const raw = fs.readFileSync(file, "utf8");
+        const { frontmatter, instructions } = parseMarkdownRecipe(raw);
+        if (frontmatter.id) {
+          frontmatter.type = frontmatter.type || "agent-driven";
+          frontmatter.instructions = instructions;
+          recipes[frontmatter.id] = {
+            id: frontmatter.id,
+            type: frontmatter.type,
+            path: rel(file),
+            absPath: file,
+            recipe: frontmatter,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn(`[hub] Failed to load recipe ${file}:`, err.message);
+    }
+  };
+
+  for (const file of walkFiles(DIRS.recipes, (name) => name.endsWith(".json") || name.endsWith(".md"))) {
+    registerRecipeFile(file);
+  }
+
+  // Also check extraDirs for recipes (.recipe.json / .recipe.md)
+  for (const rawDir of extraDirs) {
+    const absDir = path.resolve(rawDir);
+    if (!fs.existsSync(absDir)) continue;
+    for (const file of walkFiles(absDir, (name) => name.endsWith(".recipe.json") || name.endsWith(".recipe.md") || (name.endsWith(".md") && name.includes("recipe")))) {
+      registerRecipeFile(file);
     }
   }
 
@@ -264,6 +421,209 @@ function loadHubState(options = {}) {
   }
 
   return { contracts, providers, recipes, presets };
+}
+
+function ensureProviderReady(state, providerId) {
+  const prov = state.providers[providerId];
+  if (!prov) {
+    throw new Error(`Unknown provider: ${providerId}`);
+  }
+  const codeDir = resolveCodeDir(prov);
+  let readiness = checkProviderReadiness(prov);
+
+  if (readiness.is_ready) return readiness;
+
+  if (readiness.state === "needs_clone") {
+    console.error(
+      `[hub] Provider "${providerId}" source not found. Cloning repository from ${prov.manifest.source.repository}...`
+    );
+    fs.mkdirSync(path.dirname(codeDir), { recursive: true });
+    const cloneRes = spawnSync("git", ["clone", prov.manifest.source.repository, codeDir], {
+      encoding: "utf8",
+      env: process.env,
+    });
+    if (cloneRes.status !== 0) {
+      throw new Error(
+        `Failed to clone git source for provider ${providerId}:\n${cloneRes.stderr || cloneRes.stdout}`
+      );
+    }
+    readiness = checkProviderReadiness(prov);
+  }
+
+  if (readiness.state === "needs_install") {
+    const installCmd = prov.manifest.lifecycle?.install?.command;
+    if (!installCmd || !Array.isArray(installCmd) || installCmd.length === 0) {
+      throw new Error(`Provider ${providerId} is not installed and has no install command defined.`);
+    }
+    console.error(
+      `[hub] Provider "${providerId}" is not ready (${readiness.reason}). Triggering JIT installation: "${installCmd.join(" ")}" (est: ${readiness.estimated_duration || "unknown"})...`
+    );
+    const execCmd = installCmd[0] === "node" ? process.execPath : installCmd[0];
+    const execArgs = installCmd.slice(1);
+    const installRes = spawnSync(execCmd, execArgs, {
+      cwd: codeDir,
+      encoding: "utf8",
+      env: process.env,
+    });
+    if (installRes.status !== 0) {
+      throw new Error(
+        `JIT installation failed for provider "${providerId}" (exit code ${installRes.status}):\n${installRes.stderr || installRes.stdout}`
+      );
+    }
+    console.error(`[hub] Provider "${providerId}" JIT installation completed successfully.`);
+    readiness = checkProviderReadiness(prov);
+    if (!readiness.is_ready) {
+      throw new Error(
+        `Provider "${providerId}" was installed but remains unready: ${readiness.reason}`
+      );
+    }
+  } else if (readiness.state === "broken") {
+    throw new Error(`Provider "${providerId}" cannot be run: ${readiness.reason}`);
+  }
+
+  return readiness;
+}
+
+function resolveProfile(state, ref) {
+  if (!ref) return null;
+  if (state.presets[ref]) return state.presets[ref].preset;
+  const fromRoot = path.join(ROOT, ref);
+  if (fs.existsSync(fromRoot)) return readJson(fromRoot);
+  const abs = path.resolve(ref);
+  if (fs.existsSync(abs)) return readJson(abs);
+  throw new Error(`Unknown profile: ${ref}`);
+}
+
+function resolveRecipeCapabilities(recipe, state, opts = {}) {
+  const profile = resolveProfile(state, opts.profile || recipe.profile);
+  const overrides = opts.overrides || {};
+  const autoInstall = opts.autoInstall !== false && recipe.allow_jit_install !== false;
+
+  const resolved = {};
+  const missing = [];
+  const unready = [];
+
+  const requiredList = recipe.required_capabilities || [];
+  for (const req of requiredList) {
+    const capId = req.id;
+    const contractId = req.capability;
+
+    let chosenProvId = null;
+    let resolutionSource = null;
+
+    // 1. User / CLI Override (by alias id or capability contract id)
+    if (overrides[capId]) {
+      chosenProvId = overrides[capId];
+      resolutionSource = "user-override";
+    } else if (overrides[contractId]) {
+      chosenProvId = overrides[contractId];
+      resolutionSource = "user-override";
+    }
+
+    // 2. Profile mapping
+    if (!chosenProvId && profile?.providers_by_capability?.[contractId]) {
+      chosenProvId = profile.providers_by_capability[contractId];
+      resolutionSource = "profile";
+    }
+
+    // 3. Preferred provider in recipe
+    if (!chosenProvId && req.preferred_provider) {
+      if (state.providers[req.preferred_provider]) {
+        chosenProvId = req.preferred_provider;
+        resolutionSource = "recipe-preferred";
+      }
+    }
+
+    // 4. Self-search in installed catalog providers
+    if (!chosenProvId) {
+      const matching = Object.values(state.providers).filter(
+        (p) => p.manifest.implements === contractId
+      );
+
+      if (matching.length > 0) {
+        const readyProv = matching.find((p) => checkProviderReadiness(p).is_ready);
+        if (readyProv) {
+          chosenProvId = readyProv.id;
+          resolutionSource = "self-search";
+        } else if (Array.isArray(req.fallback_providers)) {
+          const fallbackMatch = req.fallback_providers.find((fb) => state.providers[fb]);
+          if (fallbackMatch) {
+            chosenProvId = fallbackMatch;
+            resolutionSource = "recipe-fallback";
+          }
+        }
+        if (!chosenProvId) {
+          chosenProvId = matching[0].id;
+          resolutionSource = "self-search";
+        }
+      }
+    }
+
+    // 5. Check resolution result
+    if (!chosenProvId || !state.providers[chosenProvId]) {
+      missing.push({
+        id: capId,
+        capability: contractId,
+        description: req.description,
+        status: "missing",
+        reason: `No installed or linked provider implements capability contract "${contractId}"`,
+        guidance: `Install or onboard a provider implementing "${contractId}" using templates/ or '--add-path'.`,
+      });
+      resolved[capId] = {
+        id: capId,
+        capability: contractId,
+        provider: null,
+        resolution_source: "unresolved",
+        status: "missing",
+        is_ready: false,
+        description: req.description,
+      };
+      continue;
+    }
+
+    const prov = state.providers[chosenProvId];
+    let readiness = checkProviderReadiness(prov);
+
+    if (!readiness.is_ready && autoInstall && (readiness.state === "needs_install" || readiness.state === "needs_clone")) {
+      try {
+        readiness = ensureProviderReady(state, chosenProvId);
+      } catch (err) {
+        readiness = { state: "install_failed", is_ready: false, reason: err.message };
+      }
+    }
+
+    if (!readiness.is_ready) {
+      unready.push({
+        id: capId,
+        capability: contractId,
+        provider: chosenProvId,
+        status: readiness.state,
+        reason: readiness.reason,
+        guide: readiness.guide,
+      });
+    }
+
+    resolved[capId] = {
+      id: capId,
+      capability: contractId,
+      provider: chosenProvId,
+      resolution_source: resolutionSource,
+      status: readiness.is_ready ? "ready" : readiness.state,
+      is_ready: readiness.is_ready,
+      description: req.description,
+      execution_targets: prov.manifest.execution_targets,
+      skill_path: prov.hasSkill ? `${prov.relDir}/SKILL.md` : null,
+      source_type: prov.manifest.source?.type || "local",
+    };
+  }
+
+  const allReady = missing.length === 0 && unready.length === 0;
+  return {
+    capabilities: resolved,
+    all_ready: allReady,
+    missing_capabilities: missing,
+    unready_capabilities: unready,
+  };
 }
 
 function buildCatalog(state) {
@@ -291,17 +651,68 @@ function buildCatalog(state) {
         install_status: readiness,
       };
     }),
-    recipes: Object.values(state.recipes).map((r) => ({
-      id: r.id,
-      domain: r.recipe.domain,
-      path: r.path,
-      steps: r.recipe.steps.map((s) => s.id),
-    })),
+    recipes: Object.values(state.recipes).map((r) => {
+      if (r.type === "agent-driven") {
+        const res = resolveRecipeCapabilities(r.recipe, state, { autoInstall: false });
+        return {
+          id: r.id,
+          type: "agent-driven",
+          domain: r.recipe.domain,
+          description: r.recipe.description || "",
+          path: r.path,
+          required_capabilities: r.recipe.required_capabilities,
+          resolved_capabilities: res.capabilities,
+          is_ready: res.all_ready,
+          missing_capabilities: res.missing_capabilities,
+        };
+      }
+      return {
+        id: r.id,
+        type: "dag",
+        domain: r.recipe.domain,
+        path: r.path,
+        steps: r.recipe.steps ? r.recipe.steps.map((s) => s.id) : [],
+      };
+    }),
     presets: Object.values(state.presets).map((pr) => ({
       id: pr.id,
       kind: pr.preset.kind || "preset",
       path: pr.path,
     })),
+    tools: (() => {
+      try {
+        const reg = loadRegistry(ROOT);
+        return reg.allTools.map((t) => ({
+          id: t.id,
+          name: t.name,
+          description: t.description,
+          is_ready: t.readiness.isReady,
+          state: t.readiness.state,
+          missing_prerequisites: t.readiness.missingPrereqs,
+          is_sub_tool: Boolean(t.is_sub_tool),
+          is_composite_parent: Boolean(t.is_composite_parent),
+          parent_plugin_id: t.parent_plugin_id || null,
+          source_path: t.source_path,
+          manifest_path: t.manifest_path ? rel(t.manifest_path) : null,
+        }));
+      } catch {
+        return [];
+      }
+    })(),
+    plugins: (() => {
+      try {
+        const reg = loadRegistry(ROOT);
+        return reg.rawPlugins.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          sub_tools: p.sub_tools.map((st) => `${p.id}__${st.id}`),
+          source_path: p.source_path,
+        }));
+      } catch {
+        return [];
+      }
+    })(),
   };
 }
 
@@ -478,6 +889,50 @@ function validateHub(state) {
 
   for (const r of Object.values(state.recipes)) {
     const doc = r.recipe;
+    if (doc.type === "agent-driven") {
+      if (!Array.isArray(doc.required_capabilities) || doc.required_capabilities.length === 0) {
+        errors.push(`[recipe:${r.id}] required_capabilities must be a non-empty array`);
+        continue;
+      }
+      if (doc.preset && !fs.existsSync(path.join(ROOT, doc.preset))) {
+        errors.push(`[recipe:${r.id}] preset file not found: ${doc.preset}`);
+      }
+      if (doc.profile && !fs.existsSync(path.join(ROOT, doc.profile))) {
+        errors.push(`[recipe:${r.id}] profile file not found: ${doc.profile}`);
+      }
+      for (const req of doc.required_capabilities) {
+        if (!req.id) {
+          errors.push(`[recipe:${r.id}] required_capability is missing "id" property`);
+        }
+        if (!req.capability) {
+          errors.push(`[recipe:${r.id}] required_capability is missing "capability" contract`);
+        } else if (!state.contracts[req.capability]) {
+          errors.push(`[recipe:${r.id} capability:${req.id || "?"}] unknown capability contract "${req.capability}"`);
+        }
+        if (req.preferred_provider) {
+          const prov = state.providers[req.preferred_provider];
+          if (prov && prov.manifest.implements !== req.capability) {
+            errors.push(
+              `[recipe:${r.id} capability:${req.id}] preferred_provider "${req.preferred_provider}" implements "${prov.manifest.implements}", expected "${req.capability}"`
+            );
+          } else if (!prov) {
+            warnings.push(
+              `[recipe:${r.id} capability:${req.id}] preferred_provider "${req.preferred_provider}" is not currently installed (will rely on self-search or JIT onboarding)`
+            );
+          }
+        }
+        for (const fb of req.fallback_providers || []) {
+          const prov = state.providers[fb];
+          if (prov && prov.manifest.implements !== req.capability) {
+            errors.push(
+              `[recipe:${r.id} capability:${req.id}] fallback_provider "${fb}" implements "${prov.manifest.implements}", expected "${req.capability}"`
+            );
+          }
+        }
+      }
+      continue;
+    }
+
     if (!Array.isArray(doc.steps) || doc.steps.length === 0) {
       errors.push(`[recipe:${r.id}] steps must be a non-empty array`);
       continue;
@@ -513,6 +968,50 @@ function validateHub(state) {
         }
       }
     }
+  }
+
+  // Registry tools & plugins validation
+  try {
+    const reg = loadRegistry(ROOT);
+    for (const tool of reg.rawTools) {
+      if (!tool.id || !/^[a-z0-9_]+$/.test(tool.id)) {
+        errors.push(`[registry:tool:${tool._filePath}] invalid or missing id "${tool.id}"`);
+      }
+      if (!tool.description) {
+        errors.push(`[registry:tool:${tool.id}] missing description`);
+      }
+      if (!Array.isArray(tool.entrypoint?.cli) || tool.entrypoint.cli.length === 0) {
+        errors.push(`[registry:tool:${tool.id}] entrypoint.cli must be a non-empty string array`);
+      }
+      if (!tool.input_schema || typeof tool.input_schema !== "object") {
+        errors.push(`[registry:tool:${tool.id}] input_schema must be a valid schema object`);
+      }
+    }
+    for (const plugin of reg.rawPlugins) {
+      if (!plugin.id || !/^[a-z0-9_]+$/.test(plugin.id)) {
+        errors.push(`[registry:plugin:${plugin._filePath}] invalid or missing id "${plugin.id}"`);
+      }
+      if (!plugin.description) {
+        errors.push(`[registry:plugin:${plugin.id}] missing description`);
+      }
+      if (!Array.isArray(plugin.sub_tools) || plugin.sub_tools.length === 0) {
+        errors.push(`[registry:plugin:${plugin.id}] sub_tools must be a non-empty array`);
+      } else {
+        for (const sub of plugin.sub_tools) {
+          if (!sub.id || !/^[a-z0-9_]+$/.test(sub.id)) {
+            errors.push(`[registry:plugin:${plugin.id}:sub_tool] invalid sub_tool id "${sub.id}"`);
+          }
+          if (!sub.description) {
+            errors.push(`[registry:plugin:${plugin.id}:${sub.id}] missing sub_tool description`);
+          }
+          if (!Array.isArray(sub.entrypoint?.cli) || sub.entrypoint.cli.length === 0) {
+            errors.push(`[registry:plugin:${plugin.id}:${sub.id}] sub_tool entrypoint.cli must be a non-empty array`);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    errors.push(`[registry] Failed loading registry: ${err.message}`);
   }
 
   return { errors, warnings };
@@ -564,57 +1063,7 @@ function runProvider(state, providerId, inputPayload, opts = {}) {
   }
 
   const codeDir = resolveCodeDir(prov);
-  let readiness = checkProviderReadiness(prov);
-
-  if (!readiness.is_ready) {
-    if (readiness.state === "needs_clone") {
-      console.error(
-        `[hub] Provider "${providerId}" source not found. Cloning repository from ${prov.manifest.source.repository}...`
-      );
-      fs.mkdirSync(path.dirname(codeDir), { recursive: true });
-      const cloneRes = spawnSync("git", ["clone", prov.manifest.source.repository, codeDir], {
-        encoding: "utf8",
-        env: process.env,
-      });
-      if (cloneRes.status !== 0) {
-        throw new Error(
-          `Failed to clone git source for provider ${providerId}:\n${cloneRes.stderr || cloneRes.stdout}`
-        );
-      }
-      readiness = checkProviderReadiness(prov);
-    }
-
-    if (readiness.state === "needs_install") {
-      const installCmd = prov.manifest.lifecycle?.install?.command;
-      if (!installCmd || !Array.isArray(installCmd) || installCmd.length === 0) {
-        throw new Error(`Provider ${providerId} is not installed and has no install command defined.`);
-      }
-      console.error(
-        `[hub] Provider "${providerId}" is not ready (${readiness.reason}). Triggering JIT installation: "${installCmd.join(" ")}" (est: ${readiness.estimated_duration || "unknown"})...`
-      );
-      const execCmd = installCmd[0] === "node" ? process.execPath : installCmd[0];
-      const execArgs = installCmd.slice(1);
-      const installRes = spawnSync(execCmd, execArgs, {
-        cwd: codeDir,
-        encoding: "utf8",
-        env: process.env,
-      });
-      if (installRes.status !== 0) {
-        throw new Error(
-          `JIT installation failed for provider "${providerId}" (exit code ${installRes.status}):\n${installRes.stderr || installRes.stdout}`
-        );
-      }
-      console.error(`[hub] Provider "${providerId}" JIT installation completed successfully.`);
-      readiness = checkProviderReadiness(prov);
-      if (!readiness.is_ready) {
-        throw new Error(
-          `Provider "${providerId}" was installed but remains unready: ${readiness.reason}`
-        );
-      }
-    } else if (readiness.state === "broken") {
-      throw new Error(`Provider "${providerId}" cannot be run: ${readiness.reason}`);
-    }
-  }
+  ensureProviderReady(state, providerId);
 
   const runDir =
     opts.artifactDir || path.join(DIRS.artifacts, `provider-${providerId}-${Date.now()}`);
@@ -671,19 +1120,27 @@ function resolveRecipe(state, ref) {
   if (state.recipes[ref]) return state.recipes[ref];
   const abs = path.resolve(ref);
   if (fs.existsSync(abs)) {
-    return { id: path.basename(abs, ".json"), path: rel(abs), absPath: abs, recipe: readJson(abs) };
+    if (abs.endsWith(".md")) {
+      const raw = fs.readFileSync(abs, "utf8");
+      const { frontmatter, instructions } = parseMarkdownRecipe(raw);
+      return {
+        id: frontmatter.id || path.basename(abs, ".md"),
+        type: frontmatter.type || "agent-driven",
+        path: rel(abs),
+        absPath: abs,
+        recipe: { ...frontmatter, type: frontmatter.type || "agent-driven", instructions },
+      };
+    }
+    const doc = readJson(abs);
+    return {
+      id: doc.id || path.basename(abs, ".json"),
+      type: doc.type || (Array.isArray(doc.steps) ? "dag" : "agent-driven"),
+      path: rel(abs),
+      absPath: abs,
+      recipe: doc,
+    };
   }
   throw new Error(`Unknown recipe: ${ref}`);
-}
-
-function resolveProfile(state, ref) {
-  if (!ref) return null;
-  if (state.presets[ref]) return state.presets[ref].preset;
-  const fromRoot = path.join(ROOT, ref);
-  if (fs.existsSync(fromRoot)) return readJson(fromRoot);
-  const abs = path.resolve(ref);
-  if (fs.existsSync(abs)) return readJson(abs);
-  throw new Error(`Unknown profile: ${ref}`);
 }
 
 function runRecipe(state, recipeRef, opts = {}) {
@@ -693,6 +1150,49 @@ function runRecipe(state, recipeRef, opts = {}) {
   const preset = recipe.preset ? readJson(path.join(ROOT, recipe.preset)) : {};
   const inputs = opts.inputs || recipe.inputs || {};
   const overrides = opts.overrides || {};
+
+  // Agent-driven recipe execution & capability resolution
+  if (recipe.type === "agent-driven") {
+    const resolution = resolveRecipeCapabilities(recipe, state, {
+      profile: opts.profile || recipe.profile,
+      overrides: opts.overrides,
+      autoInstall: opts.autoInstall !== false,
+    });
+
+    const runId = `agent_${recipe.id.replace(/[^a-z0-9_-]/gi, "_")}-${Date.now()}`;
+    const runDir = path.join(DIRS.artifacts, runId);
+    fs.mkdirSync(runDir, { recursive: true });
+
+    const context = {
+      inputs,
+      preset,
+      profile: profile || {},
+      capabilities: resolution.capabilities,
+    };
+
+    const resolvedInstructions = resolveTemplate(recipe.instructions || "", context);
+    const playbookPath = path.join(runDir, "playbook.md");
+    fs.writeFileSync(playbookPath, resolvedInstructions, "utf8");
+
+    const manifest = {
+      run_id: runId,
+      recipe_id: recipe.id,
+      type: "agent-driven",
+      domain: recipe.domain,
+      description: recipe.description,
+      executed_at: new Date().toISOString(),
+      ready_for_agent: resolution.all_ready,
+      resolved_capabilities: resolution.capabilities,
+      missing_capabilities: resolution.missing_capabilities,
+      unready_capabilities: resolution.unready_capabilities,
+      inputs,
+      playbook_path: rel(playbookPath),
+      instructions: resolvedInstructions,
+    };
+
+    writeJson(path.join(runDir, "agent_manifest.json"), manifest);
+    return manifest;
+  }
 
   const runId = `${recipe.id.replace(/[^a-z0-9_-]/gi, "_")}-${Date.now()}`;
   const runDir = path.join(DIRS.artifacts, runId);
@@ -942,17 +1442,79 @@ if (isMain) {
         overrides: flags.override,
       });
       console.log(JSON.stringify(manifest, null, 2));
+    } else if (command === "resolve-recipe") {
+      const recipeRef = positionals[0];
+      if (!recipeRef) {
+        throw new Error(
+          "Usage: node hub/cli.mjs resolve-recipe <recipe-id-or-path> [--profile <name>] [--override step=provider] [--add-path <dir>]"
+        );
+      }
+      const entry = resolveRecipe(state, recipeRef);
+      if (entry.recipe.type !== "agent-driven") {
+        throw new Error(`Recipe ${entry.id} is not an agent-driven recipe (type: ${entry.recipe.type || "dag"})`);
+      }
+      const resolution = resolveRecipeCapabilities(entry.recipe, state, {
+        profile: flags.profile,
+        overrides: flags.override,
+        autoInstall: false,
+      });
+      console.log(JSON.stringify(resolution, null, 2));
     } else if (command === "serve") {
       const port = Number(flags.port || 4310);
       startServer(state, port);
+    } else if (command === "run-tool") {
+      const toolId = positionals[0];
+      if (!toolId || !flags.input) {
+        throw new Error("Usage: node hub/cli.mjs run-tool <tool-id> --input <file.json> [--output <file.json>]");
+      }
+      const registry = loadRegistry(ROOT);
+      const tool = registry.allTools.find((t) => t.id === toolId);
+      if (!tool) {
+        throw new Error(`Tool '${toolId}' not found in registry.`);
+      }
+      if (!tool.readiness.isReady) {
+        throw new Error(`Tool '${toolId}' is inactive. Missing prereqs: ${tool.readiness.missingPrereqs.join("; ")}`);
+      }
+      const inputPayload = readJson(path.resolve(flags.input));
+      const res = runTool(tool, inputPayload, {
+        outputPath: flags.output ? path.resolve(flags.output) : undefined,
+        callerCwd: process.cwd(),
+      });
+      if (!res.success) {
+        console.error("Execution failed:", res.error);
+        if (res.stderr) console.error("Stderr:", res.stderr);
+        process.exit(1);
+      }
+      console.log(JSON.stringify(res.data, null, 2));
+    } else if (command === "test-tool") {
+      const toolId = positionals[0];
+      if (!toolId) {
+        throw new Error("Usage: node hub/cli.mjs test-tool <tool-id> [--input <file.json>]");
+      }
+      const customInput = flags.input ? readJson(path.resolve(flags.input)) : undefined;
+      const res = testToolE2E(toolId, ROOT, { customInput, callerCwd: process.cwd() });
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.success) process.exit(1);
+    } else if (command === "install-tool") {
+      const toolId = positionals[0];
+      if (!toolId) {
+        throw new Error("Usage: node hub/cli.mjs install-tool <tool-id>");
+      }
+      const res = installTool(toolId, ROOT);
+      console.log(JSON.stringify(res, null, 2));
+      if (!res.success) process.exit(1);
     } else {
       console.log(`Capability Hub CLI
 
 Commands:
   catalog [--add-path <dir>]                      Regenerate catalog.json from manifests
-  validate [--add-path <dir>]                     Validate providers, contracts, and recipes
-  run-provider <id> --input <f> [--output <f>]    Run a single provider module (auto-installs if unready)
-  run-recipe <id|path> [--input <f>]              Execute a multi-step recipe workflow
+  validate [--add-path <dir>]                     Validate providers, contracts, recipes, tools, and plugins
+  run-tool <tool-id> --input <f> [--output <f>]   Run a registered tool or composite sub-tool (outputs to CWD)
+  test-tool <tool-id> [--input <f>]               Run explicit E2E smoke test for a tool
+  install-tool <tool-id>                          Execute automated install command for tool/plugin
+  run-provider <id> --input <f> [--output <f>]    Run a single provider module (legacy)
+  run-recipe <id|path> [--input <f>]              Execute a multi-step recipe workflow or resolve agent playbook
+  resolve-recipe <id|path>                        Inspect dynamic capability resolution for an agent recipe
   serve [--port 4310]                             Start thin HTTP API wrapper for UIs
 `);
     }
@@ -968,6 +1530,9 @@ export {
   validateHub,
   checkProviderReadiness,
   resolveCodeDir,
+  ensureProviderReady,
+  resolveRecipeCapabilities,
+  parseMarkdownRecipe,
   runProvider,
   runRecipe,
   parseFlags,

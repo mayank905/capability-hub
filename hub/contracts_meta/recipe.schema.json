@@ -1,48 +1,92 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://capability-hub.local/meta/recipe.schema.json",
-  "title": "Capability Hub Recipe (Pipeline DAG)",
-  "description": "A thin declarative graph wiring capabilities, providers, and presets together.",
-  "type": "object",
-  "required": ["id", "domain", "steps"],
-  "properties": {
-    "$schema": { "type": "string" },
-    "id": { "type": "string" },
-    "domain": { "type": "string" },
-    "description": { "type": "string" },
-    "preset": { "type": "string" },
-    "profile": { "type": "string" },
-    "inputs": {
+  "title": "Capability Hub Recipe (Pipeline DAG or Agent-Driven Playbook)",
+  "description": "Declarative workflow composition: either a deterministic machine DAG or an agent-driven playbook with dynamic capability resolution.",
+  "oneOf": [
+    {
+      "title": "Pipeline DAG Recipe",
       "type": "object",
-      "additionalProperties": true
-    },
-    "steps": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": ["id", "capability", "in"],
-        "properties": {
-          "id": { "type": "string" },
-          "capability": { "type": "string" },
-          "provider": {
-            "type": "string",
-            "description": "Default provider id. Can be overridden by profile or CLI --override."
-          },
-          "fallback_providers": {
-            "type": "array",
-            "items": { "type": "string" }
-          },
-          "in": {
+      "required": ["id", "domain", "steps"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["dag"] },
+        "domain": { "type": "string" },
+        "description": { "type": "string" },
+        "preset": { "type": "string" },
+        "profile": { "type": "string" },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
             "type": "object",
-            "additionalProperties": true
+            "required": ["id", "capability", "in"],
+            "properties": {
+              "id": { "type": "string" },
+              "capability": { "type": "string" },
+              "provider": {
+                "type": "string",
+                "description": "Default provider id. Can be overridden by profile or CLI --override."
+              },
+              "fallback_providers": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "in": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
           }
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
         }
       }
     },
-    "outputs": {
+    {
+      "title": "Agent-Driven Markdown Recipe",
       "type": "object",
-      "additionalProperties": { "type": "string" }
+      "required": ["id", "domain", "required_capabilities"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["agent-driven"] },
+        "domain": { "type": "string" },
+        "description": { "type": "string" },
+        "preset": { "type": "string" },
+        "profile": { "type": "string" },
+        "allow_jit_install": { "type": "boolean" },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "required_capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "capability"],
+            "properties": {
+              "id": { "type": "string" },
+              "capability": { "type": "string" },
+              "description": { "type": "string" },
+              "preferred_provider": { "type": "string" },
+              "fallback_providers": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "instructions": { "type": "string" }
+      }
     }
-  }
+  ]
 }

@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capability-hub.local/meta/plugin.schema.json",
+  "title": "Capability Hub Composite Multi-Layer Plugin Manifest",
+  "description": "Machine-readable registration for a composite service/plugin that exposes both itself and its constituent sub-tools as individual first-class MCP tools from a single registration.",
+  "type": "object",
+  "required": [
+    "id",
+    "description",
+    "entrypoint",
+    "input_schema",
+    "sub_tools"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "Unique plugin identifier, e.g. documentary_studio or media_suite"
+    },
+    "name": {
+      "type": "string",
+      "description": "Display name of the composite plugin"
+    },
+    "description": {
+      "type": "string",
+      "description": "Description of the composite end-to-end workflow"
+    },
+    "version": {
+      "type": "string",
+      "default": "1.0.0"
+    },
+    "domain": {
+      "type": "string",
+      "description": "Logical domain, e.g. media, text, data"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "source_path": {
+      "type": "string",
+      "description": "External local directory path on the host where the plugin is installed"
+    },
+    "auth_env": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Parent-level required environment variables"
+    },
+    "entrypoint": {
+      "type": "object",
+      "required": ["cli"],
+      "properties": {
+        "cli": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Composite end-to-end command argv template. Supports {source_path}, {input}, {output}, {caller_cwd}, {cache_dir}"
+        }
+      }
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "JSON Schema for parent composite workflow input"
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "JSON Schema for parent composite workflow output"
+    },
+    "install": {
+      "type": "object",
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "CLI command to install the entire composite plugin and all sub-tools"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "estimated_duration": {
+          "type": "string"
+        },
+        "guide": {
+          "type": "string"
+        }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "binaries": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "smoke_test": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object"
+        },
+        "cost_warning": {
+          "type": "string"
+        }
+      }
+    },
+    "sub_tools": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Constituent sub-tools exposed as first-class individual MCP tools under `<plugin_id>__<sub_tool_id>`",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "entrypoint",
+          "input_schema"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "description": "Sub-tool identifier suffix, e.g. tts, captions, or renderer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "Detailed description of what this sub-tool does"
+          },
+          "source_path": {
+            "type": "string",
+            "description": "Sub-tool directory if different from parent plugin source_path"
+          },
+          "auth_env": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "entrypoint": {
+            "type": "object",
+            "required": ["cli"],
+            "properties": {
+              "cli": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" }
+              }
+            }
+          },
+          "input_schema": {
+            "type": "object"
+          },
+          "output_schema": {
+            "type": "object"
+          },
+          "install": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "cwd": {
+                "type": "string"
+              },
+              "estimated_duration": {
+                "type": "string"
+              },
+              "guide": {
+                "type": "string"
+              }
+            }
+          },
+          "readiness": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "binaries": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          },
+          "smoke_test": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "object"
+              },
+              "cost_warning": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

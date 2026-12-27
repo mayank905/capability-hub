@@ -1,0 +1,57 @@
+{
+  "$schema": "../hub/contracts_meta/tool.schema.json",
+  "id": "my_tool",
+  "name": "My External Tool",
+  "description": "Clear description of what this tool does, surfaced to AI agents in tools/list.",
+  "version": "1.0.0",
+  "domain": "general",
+  "tags": ["utility"],
+  "source_path": "C:/Path/To/External/ToolOrService",
+  "runtime": {
+    "type": "python"
+  },
+  "auth_env": [
+    "API_KEY"
+  ],
+  "entrypoint": {
+    "cli": [
+      "python",
+      "{source_path}/run.py",
+      "--input",
+      "{input}",
+      "--output",
+      "{output}"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "required": ["query"],
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Input query or parameter"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string"
+      }
+    }
+  },
+  "install": {
+    "command": ["uv", "sync"],
+    "guide": "Run 'uv sync' in the tool directory and set API_KEY in environment."
+  },
+  "readiness": {
+    "files": ["run.py"]
+  },
+  "smoke_test": {
+    "input": {
+      "query": "test query"
+    },
+    "cost_warning": "Zero cost (local) or metered cost notice."
+  }
+}

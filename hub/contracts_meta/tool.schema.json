@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://capability-hub.local/meta/tool.schema.json",
+  "title": "Capability Hub Standalone Tool Manifest",
+  "description": "Machine-readable registration for an external executable tool or service exposed as an MCP tool.",
+  "type": "object",
+  "required": [
+    "id",
+    "description",
+    "entrypoint",
+    "input_schema"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "Unique tool identifier (lowercase alphanumeric and underscores), e.g. text_echo or gemini_tts"
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable display name for the tool"
+    },
+    "description": {
+      "type": "string",
+      "description": "Detailed description of what the tool does, exposed directly to agents in tools/list"
+    },
+    "version": {
+      "type": "string",
+      "default": "1.0.0"
+    },
+    "domain": {
+      "type": "string",
+      "description": "Logical domain, e.g. media, text, data, system"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "source_path": {
+      "type": "string",
+      "description": "External local directory path on the host where the service/tool code or environment is installed (never in repo root)"
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["node", "python", "binary", "shell", "docker"]
+        },
+        "version": { "type": "string" }
+      }
+    },
+    "auth_env": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Required environment variable names (e.g. GEMINI_API_KEY). Checked offline without calling API."
+    },
+    "entrypoint": {
+      "type": "object",
+      "required": ["cli"],
+      "properties": {
+        "cli": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Command argv template. Supports placeholders: {source_path}, {input}, {output}, {caller_cwd}, {cache_dir}"
+        }
+      }
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "JSON Schema (Draft-07 / 2020-12) describing the tool's input arguments, used directly by MCP tools/list"
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "Optional JSON Schema describing the tool's output structure"
+    },
+    "install": {
+      "type": "object",
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "CLI command to install/bootstrap this tool if not already present"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Optional working directory for install command (defaults to source_path)"
+        },
+        "estimated_duration": {
+          "type": "string",
+          "description": "Human-readable time estimate, e.g. '~1 min'"
+        },
+        "guide": {
+          "type": "string",
+          "description": "Human instructions or URL for manual installation"
+        }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "File paths relative to source_path whose existence indicates readiness"
+        },
+        "binaries": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Executable names that must be resolvable in PATH (e.g. ffmpeg, node, python)"
+        }
+      }
+    },
+    "smoke_test": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "description": "Sample input payload to run an explicit E2E smoke test"
+        },
+        "cost_warning": {
+          "type": "string",
+          "description": "Warning about token/cloud API costs incurred if smoke test is executed"
+        }
+      }
+    }
+  }
+}

@@ -37,3 +37,5 @@ cache/
 Thumbs.db
 .vscode/
 .idea/
+output_*.json
+result.txt

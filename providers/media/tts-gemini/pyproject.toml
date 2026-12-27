@@ -1,7 +1,0 @@
-[project]
-name = "provider-tts-gemini"
-version = "0.1.0"
-requires-python = ">=3.12"
-dependencies = [
-  # "google-genai>=3.8.0",
-]

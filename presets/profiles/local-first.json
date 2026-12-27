@@ -1,8 +1,0 @@
-{
-  "id": "profile.local_first",
-  "kind": "profile",
-  "description": "Default to local open models when hardware supports it (offline / zero API cost).",
-  "providers_by_capability": {
-    "tts.synthesize@v1": "tts.open_local"
-  }
-}

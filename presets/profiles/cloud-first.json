@@ -1,8 +1,0 @@
-{
-  "id": "profile.cloud_first",
-  "kind": "profile",
-  "description": "Default to cloud APIs when local GPU/models aren't desired or available.",
-  "providers_by_capability": {
-    "tts.synthesize@v1": "tts.gemini"
-  }
-}

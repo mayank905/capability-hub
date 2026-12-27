@@ -1,0 +1,81 @@
+{
+  "$schema": "../hub/contracts_meta/plugin.schema.json",
+  "id": "my_composite_plugin",
+  "name": "My Composite Plugin",
+  "description": "End-to-end composite workflow that exposes both itself and its sub-tools as individual first-class MCP tools.",
+  "version": "1.0.0",
+  "domain": "media",
+  "tags": ["composite", "pipeline"],
+  "source_path": "C:/Path/To/Composite/Plugin",
+  "auth_env": [],
+  "entrypoint": {
+    "cli": [
+      "python",
+      "{source_path}/pipeline.py",
+      "--input",
+      "{input}",
+      "--output",
+      "{output}"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "required": ["input_data"],
+    "properties": {
+      "input_data": {
+        "type": "string",
+        "description": "Composite workflow input"
+      }
+    }
+  },
+  "install": {
+    "command": ["pip", "install", "-r", "requirements.txt"],
+    "guide": "Run pip install -r requirements.txt in the plugin directory."
+  },
+  "sub_tools": [
+    {
+      "id": "sub_service_a",
+      "name": "Sub-Service A",
+      "description": "Performs step A of the workflow independently.",
+      "entrypoint": {
+        "cli": [
+          "python",
+          "{source_path}/step_a.py",
+          "--input",
+          "{input}",
+          "--output",
+          "{output}"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" }
+        }
+      }
+    },
+    {
+      "id": "sub_service_b",
+      "name": "Sub-Service B",
+      "description": "Performs step B of the workflow independently.",
+      "entrypoint": {
+        "cli": [
+          "python",
+          "{source_path}/step_b.py",
+          "--input",
+          "{input}",
+          "--output",
+          "{output}"
+        ]
+      },
+      "input_schema": {
+        "type": "object",
+        "required": ["file_path"],
+        "properties": {
+          "file_path": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

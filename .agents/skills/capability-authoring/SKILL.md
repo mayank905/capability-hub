@@ -2,113 +2,228 @@
 name: capability-authoring
 description: >-
   Use this skill when onboarding, linking, creating, or editing capabilities in capability-hub.
-  Covers ingesting external capabilities by folder path or Git repo URL, scaffolding new providers
-  from scratch, creating contracts, setting up lifecycle readiness probes and JIT installation,
-  and validating registration gates.
+  Covers ingesting external capabilities by folder path or Git repo URL, registering standalone tools
+  and composite multi-layer plugins in the Dynamic MCP Gateway, authoring agent-driven markdown recipes,
+  setting up zero-token readiness probes, handling failsafe inactive tools, JIT installation, and
+  verifying output path decoupling.
 ---
 
 # Capability Authoring & Onboarding Guide
 
-This skill guides the end-to-end process of adding, linking, creating, or editing capabilities in `capability-hub`.
+This skill guides the end-to-end process of adding, linking, creating, or editing capabilities, tools, and composite plugins in `capability-hub`.
 
 ---
 
-## Workflow 1: Ingesting an Existing Capability (Local Path or Git URL)
+## Architecture Overview: Dynamic Multi-Layer MCP Gateway
 
-Use this workflow when the user provides an external folder path or a Git repository link containing an existing capability.
-
-### 1.1 Ingesting by External Local Path
-1. **Inspect Code Structure:**
-   - Examine the external directory to determine runtime (`node` vs `python`), dependencies (`package.json`, `pyproject.toml`, `requirements.txt`), and entrypoint scripts.
-2. **Create / Validate `module.json`:**
-   - If `module.json` exists, verify it matches `hub/contracts_meta/module.schema.json`.
-   - If `module.json` does not exist, author one referencing the contract it satisfies:
-     ```json
-     {
-       "$schema": "../hub/contracts_meta/module.schema.json",
-       "id": "domain.provider_name",
-       "domain": "domain_or_general",
-       "implements": "capability.contract@v1",
-       "description": "Short summary of this capability adapter",
-       "status": "active",
-       "execution_targets": ["local-cpu"],
-       "runtime": { "type": "node", "env_manager": "pnpm" },
-       "stack": { "provider": "vendor-or-library", "model_or_engine": "v1" },
-       "entrypoint": {
-         "cli": ["node", "index.mjs", "--input", "{input}", "--output", "{output}"]
-       },
-       "source": {
-         "type": "external-path",
-         "location": "/absolute/path/or/relative/to/manifest"
-       },
-       "lifecycle": {
-         "install": {
-           "command": ["pnpm", "install"],
-           "estimated_duration": "~30s",
-           "guide": "SKILL.md#installation--environment-setup"
-         },
-         "readiness": {
-           "check_type": "files_exist",
-           "files": ["node_modules"]
-         }
-       }
-     }
-     ```
-3. **Satisfy Registration Gate (`SKILL.md`):**
-   - Create or update `SKILL.md` inside the manifest directory.
-   - You MUST include a heading matching the `lifecycle.install.guide` anchor:
-     ```markdown
-     ## Installation & Environment Setup
-     Describe prerequisite system packages, install commands, and env vars.
-     ```
-4. **Register and Verify:**
-   - Test discovery: `node hub/cli.mjs validate --add-path <path-to-folder>`
-   - Rebuild catalog: `node hub/cli.mjs catalog --add-path <path-to-folder>`
-   - Test provider execution: `node hub/cli.mjs run-provider <id> --input <input.json> --add-path <path-to-folder>`
+`capability-hub` serves as a **Dynamic Multi-Layer MCP Gateway and Capability Registry**:
+1. **First-Class MCP Tools:** Every registered active tool and composite sub-tool is exposed as a distinct first-class tool in MCP `tools/list`.
+2. **Multi-Layer / Composite Flattening:** Registering a composite plugin once under `registry/plugins/<id>.json` automatically exposes both the parent workflow (`<id>`) and its constituent sub-tools (`<id>__<sub_tool_id>`) in `tools/list`.
+3. **Token-Safe Readiness:** Discovery, server startup, and tool listings perform **zero-cost offline checks only** (file existence, binary in PATH, environment variable key names in `process.env`). It NEVER calls cloud APIs unprompted.
+4. **Composite Tool Activation Rule:** A composite parent tool is marked active **only if 100% of its sub-tools are ready**. If any sub-tool lacks prerequisites, the parent is listed under `hub_inactive_tools`.
+5. **Failsafe Inactive Registry:** Missing or unconfigured tools do not crash the MCP server. They are grouped under `hub_inactive_tools` with prerequisite details and optional installation commands (`hub_install_tool`).
+6. **Token-Protected Testing:** Full E2E smoke tests are strictly user-initiated via CLI (`node hub/cli.mjs test-tool <id>`) or MCP (`hub_test_tool`).
+7. **Output Path Decoupling:** Tools write all outputs to the **caller's working directory (`process.cwd()`)** or caller-specified destination. Scratch files use OS temp/cache (`%TEMP%/capability-hub/cache`). The hub repository is never polluted with artifact files.
 
 ---
 
-### 1.2 Ingesting by Git Repository Link
-1. Set `"source.type": "git"` and provide `"source.repository": "<git-url>"`.
-2. Configure `"lifecycle.install"` with the dependency install command (e.g. `["uv", "sync"]` or `["pnpm", "install"]`).
-3. Set `"lifecycle.readiness"` to check for entrypoint files or run a probe command.
-4. On invocation (`run-provider`), the hub will automatically clone the repository into `artifacts/cache/sources/<id>` and trigger JIT installation.
+## Workflow 1: Gathering Information & Registering a New Tool
+
+When a user wants to register a new external service, CLI utility, or custom script, use this questionnaire to gather metadata:
+
+| Question | Purpose | Example |
+| :--- | :--- | :--- |
+| **Tool ID & Name** | Unique alphanumeric + underscore ID | `id: "pdf_extractor"`, `name: "PDF Text Extractor"` |
+| **External Source Path** | Where the code/executable lives on host | `source_path: "C:/Utilities/PdfTools"` |
+| **CLI Entrypoint** | Command argv template with placeholders | `["python", "{source_path}/extract.py", "--input", "{input}", "--output", "{output}"]` |
+| **Input & Output Schema** | JSON Schema for arguments and return data | `input_schema: { "type": "object", "required": ["pdf_path"] }` |
+| **Auth Environment Variables** | Required API keys or credentials | `auth_env: ["GEMINI_API_KEY"]` |
+| **Optional Install Command** | Command to bootstrap dependencies | `install: { "command": ["uv", "sync"], "guide": "Run uv sync" }` |
+| **Readiness Indicators** | Local files or binaries indicating readiness | `readiness: { "files": ["extract.py"], "binaries": ["python"] }` |
+| **Smoke Test Payload** | Minimal test payload for explicit testing | `smoke_test: { "input": { "pdf_path": "fixtures/sample.pdf" } }` |
+
+### Standalone Manifest Format (`registry/tools/<id>.json`):
+```json
+{
+  "$schema": "https://capability-hub.local/meta/tool.schema.json",
+  "id": "text_echo",
+  "name": "Text Echo",
+  "description": "Transforms, cleans, or echoes text through uppercase, lowercase, or trim operations.",
+  "version": "1.0.0",
+  "domain": "text",
+  "tags": ["text", "utility"],
+  "source_path": "providers/_general/text-echo",
+  "entrypoint": {
+    "cli": ["node", "index.mjs", "--input", "{input}", "--output", "{output}", "--artifact-dir", "{artifact_dir}"]
+  },
+  "input_schema": {
+    "type": "object",
+    "required": ["text"],
+    "properties": {
+      "text": { "type": "string" },
+      "mode": { "type": "string", "enum": ["uppercase", "lowercase", "trim", "echo"], "default": "uppercase" }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["text"],
+    "properties": { "text": { "type": "string" } }
+  },
+  "install": {
+    "command": ["node", "--version"],
+    "guide": "Ensure Node.js 20+ is installed"
+  },
+  "smoke_test": {
+    "input": { "text": "hello world", "mode": "uppercase" },
+    "cost_warning": "Zero cost (local CPU)."
+  }
+}
+```
 
 ---
 
-## Workflow 2: Scaffolding a Capability from Scratch
+## Workflow 2: Registering a Composite Multi-Layer Plugin
 
-1. **Pick the Right Contract:**
-   - Inspect `catalog.json` or `contracts/` to see if a contract already defines the interface.
-   - If a new contract is needed, copy `templates/capability.schema.template.json` to `contracts/<domain>/<name>.v1.json` and declare `input` and `output` JSON schemas.
-2. **Scaffold Provider:**
-   - Python: copy `templates/provider-python/` to `providers/<domain>/<name>/`.
-   - Node.js: copy `templates/provider-node/` to `providers/<domain>/<name>/`.
-3. **Implement Adapter:**
-   - Keep provider code minimal: accept `--input <file>`, `--output <file>`, and `--artifact-dir <dir>`.
-   - Adhere to the **3 Architectural Boundaries**:
-     - No vendor specifics in `contracts/`.
-     - No creative styling/taste in `providers/` (use `presets/`).
-     - Use `recipes/` for workflow composition.
-4. **Configure Lifecycle & Craft Notes:**
-   - Complete `module.json` with `lifecycle.install` and `lifecycle.readiness`.
-   - Complete `SKILL.md` with craft notes, known limits, and `## Installation & Environment Setup`.
-5. **Verify and Register:**
-   - Run smoke test: `node hub/cli.mjs run-provider <id> --input providers/<domain>/<name>/smoke_test/input.json`
-   - Validate hub: `node hub/cli.mjs validate`
-   - Update catalog: `node hub/cli.mjs catalog`
+Use this workflow when registering a suite or multi-step pipeline where agents need access to both the overall workflow and its underlying sub-services (e.g. Documentary Studio + TTS Engine + Caption Aligner + Video Renderer).
+
+### Composite Manifest Format (`registry/plugins/<id>.json`):
+```json
+{
+  "$schema": "https://capability-hub.local/meta/plugin.schema.json",
+  "id": "documentary_studio",
+  "name": "Documentary Studio",
+  "description": "End-to-end documentary video production suite combining narration synthesis, subtitle alignment, and video rendering.",
+  "version": "1.0.0",
+  "domain": "media",
+  "source_path": "providers/media",
+  "entrypoint": {
+    "cli": ["node", "hub/cli.mjs", "run-recipe", "recipe.media.documentary_studio.v1", "--input", "{input}"]
+  },
+  "input_schema": {
+    "type": "object",
+    "required": ["topic"],
+    "properties": {
+      "topic": { "type": "string" }
+    }
+  },
+  "sub_tools": [
+    {
+      "id": "tts",
+      "name": "Narration TTS Engine",
+      "description": "Synthesizes narration speech from script text into an audio file.",
+      "source_path": "providers/media/tts-gemini",
+      "auth_env": ["GEMINI_API_KEY"],
+      "entrypoint": {
+        "cli": ["python", "{source_path}/run.py", "--input", "{input}", "--output", "{output}"]
+      },
+      "input_schema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": { "text": { "type": "string" } }
+      },
+      "install": { "command": ["uv", "sync"], "guide": "Run uv sync in providers/media/tts-gemini" },
+      "smoke_test": {
+        "input": { "text": "Testing voice synthesis." },
+        "cost_warning": "Incurs Gemini API token usage."
+      }
+    },
+    {
+      "id": "captions",
+      "name": "Word-Level Caption Aligner",
+      "description": "Aligns spoken speech audio into word-level subtitle timestamps JSON.",
+      "source_path": "providers/media/captions-whisper-local",
+      "entrypoint": {
+        "cli": ["python", "{source_path}/run.py", "--input", "{input}", "--output", "{output}"]
+      },
+      "input_schema": {
+        "type": "object",
+        "required": ["audio_file"],
+        "properties": { "audio_file": { "type": "string" } }
+      }
+    },
+    {
+      "id": "render",
+      "name": "Remotion Video Renderer",
+      "description": "Renders composed video scenes with synchronized audio and subtitles.",
+      "source_path": "providers/media/render-remotion",
+      "entrypoint": {
+        "cli": ["node", "{source_path}/render.mjs", "--input", "{input}", "--output", "{output}"]
+      },
+      "input_schema": {
+        "type": "object",
+        "required": ["audio_file", "captions_file"],
+        "properties": { "audio_file": { "type": "string" }, "captions_file": { "type": "string" } }
+      }
+    }
+  ]
+}
+```
+
+### Resulting MCP Tools:
+- Parent: `documentary_studio` (only active if `tts`, `captions`, and `render` are all ready)
+- Child 1: `documentary_studio__tts`
+- Child 2: `documentary_studio__captions`
+- Child 3: `documentary_studio__render`
 
 ---
 
-## Workflow 3: Editing or Upgrading an Existing Capability
+## Workflow 3: Verifying & Testing Registered Tools
 
-1. **Read `SKILL.md` First:**
-   - Review operational limits, system dependencies (e.g. `ffmpeg`), and hardware targets (`cuda`, `cpu`, `cloud-api`).
-2. **Preserve Isolation:**
-   - Never install packages into global environments. Keep dependencies locked inside the provider folder using `uv` or `pnpm`.
-3. **Verify Contract Conformance:**
-   - Ensure changes do not break the contract's schema expectations for downstream recipes.
-4. **Validate & Rebuild:**
-   - Run `node hub/cli.mjs validate`
-   - Run `node hub/cli.mjs catalog`
-   - Run automated test suites: `node tests/test_*.mjs`
+### 1. Zero-Token Offline Catalog Scan:
+```bash
+node hub/cli.mjs catalog
+```
+Inspects manifests, evaluates local file/env readiness, and updates `catalog.json` without making network calls.
+
+### 2. Manifest Validation:
+```bash
+node hub/cli.mjs validate
+```
+Validates all tools and plugins against their respective JSON schemas.
+
+### 3. Run Tool via CLI (Outputs in CWD):
+```bash
+node hub/cli.mjs run-tool <tool-id> --input input.json [--output custom_output.json]
+```
+
+### 4. Explicit Token-Safe E2E Test:
+```bash
+node hub/cli.mjs test-tool <tool-id>
+```
+Displays cost warnings (if metered API) and executes smoke test.
+
+### 5. Install an Unready Tool:
+```bash
+node hub/cli.mjs install-tool <tool-id>
+```
+
+---
+
+## Workflow 4: Authoring Agent-Driven Recipes (Markdown Workflows)
+
+When an end-to-end workflow is guided by an interactive LLM playbook:
+1. Place the playbook in `recipes/<domain>/<name>.recipe.md`.
+2. Include YAML frontmatter declaring `required_capabilities`:
+   ```yaml
+   ---
+   id: recipe.media.documentary_studio.v1
+   type: agent-driven
+   domain: media
+   description: Interactive documentary studio orchestrator.
+   required_capabilities:
+     - id: voice
+       capability: tts.synthesize@v1
+       preferred_provider: tts.gemini
+     - id: captions
+       capability: captions.align@v1
+       preferred_provider: captions.whisper_local
+     - id: render
+       capability: video.render@v1
+       preferred_provider: render.remotion
+   ---
+   ```
+3. Inspect dynamic capability resolution:
+   ```bash
+   node hub/cli.mjs resolve-recipe recipe.media.documentary_studio.v1
+   ```
+4. Execute via CLI or MCP (`hub_resolve_recipe`, `hub_run_recipe`).
